@@ -35,7 +35,6 @@ HEADERS = {
 def query_database():
     url = f'{NOTION_API}/databases/{DATABASE_ID}/query'
     data = {
-        'filter': {'property': 'Status', 'status': {'equals': 'Published'}},
         'sorts': [{'property': 'Published Date', 'direction': 'descending'}],
     }
     results = []
@@ -271,20 +270,17 @@ def create_hugo_post(props, content, images):
 
 
 def can_trust_empty_result():
-    """True when Notion clearly shows posts exist but none are Published (so an empty result is genuine)."""
+    """True when the database really is empty (so an empty result is genuine, not an API glitch)."""
     try:
-        db = requests.get(f'{NOTION_API}/databases/{DATABASE_ID}', headers=HEADERS)
-        db.raise_for_status()
-        options = db.json()['properties'].get('Status', {}).get('status', {}).get('options', [])
         rows = requests.post(f'{NOTION_API}/databases/{DATABASE_ID}/query', headers=HEADERS, json={'page_size': 1})
         rows.raise_for_status()
-        return any(o['name'] == 'Published' for o in options) and bool(rows.json()['results'])
+        return not rows.json()['results']
     except Exception:
         return False
 
 
 def remove_unpublished(keep):
-    """Delete posts (and their image folders) that are no longer Published in Notion."""
+    """Delete posts (and their image folders) that are no longer in the Notion database."""
     out, imgs = Path(OUTPUT_DIR), Path(IMAGE_DIR)
     for f in sorted(out.glob('*.md')) if out.exists() else []:
         if f.stem not in keep and not f.name.startswith('_'):
